@@ -1,0 +1,23 @@
+{
+  "name": "sprout-app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Sprout Together MVP app (phase 0: the prototype split into modules).",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/run.mjs"
+  },
+  "dependencies": {
+    "@fontsource/dynapuff": "5.2.5",
+    "@fontsource/m-plus-rounded-1c": "5.2.5",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "vite": "6.4.5"
+  }
+}

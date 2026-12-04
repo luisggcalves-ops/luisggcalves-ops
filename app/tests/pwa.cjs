@@ -1,0 +1,44 @@
+// Launch build checks: served over http like GitHub Pages, real three.js from ./lib, service worker, offline, five animals.
+const { chromium } = require('playwright');
+const URL0 = process.env.BASE || 'http://localhost:4173/';
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: 400, height: 860 }, deviceScaleFactor: 1 });
+  const p = await ctx.newPage();
+  const errs = [];
+  p.on('pageerror', (e) => errs.push('ERR ' + e.message));
+  p.on('console', (m) => { if (m.type() === 'error') errs.push('console ' + m.text().slice(0, 160)); });
+  const reqs = new Set(); p.on('request', (r) => reqs.add(new URL(r.url()).host));
+  await p.goto(URL0);
+  await p.waitForSelector('#adoptName:not([disabled])');
+  console.log('sync pill:', (await p.textContent('#syncText')).trim());
+  console.log('title:', await p.title());
+  const man = await p.evaluate(async () => { const r = await fetch('manifest.webmanifest'); const j = await r.json(); const ok = await Promise.all(j.icons.map((i) => fetch(i.src).then((x) => x.status))); return { name: j.name, icons: ok }; });
+  console.log('manifest:', JSON.stringify(man));
+  await p.fill('#adoptName', 'Mochi'); await p.click('#adoptBtn'); await p.waitForTimeout(1500);
+  console.log('3D canvas:', await p.evaluate(() => !!document.querySelector('#room canvas')), '| three from:', await p.evaluate(() => performance.getEntriesByType('resource').filter((e) => /three/.test(e.name)).map((e) => e.name.replace(location.origin, '')).join(',')));
+  // Jump to the growth choice (saved on device), reload, check the five animals.
+  await p.evaluate(() => { const k = 'sprout-local-v3', d = JSON.parse(localStorage.getItem(k)); d.pet.xp = 150; localStorage.setItem(k, JSON.stringify(d)); });
+  await p.reload(); await p.waitForSelector('#evolveCard:not([hidden])', { timeout: 10000 });
+  const tiles = await p.$$eval('#evolveCard .path b', (x) => x.map((e) => e.textContent));
+  console.log('choices:', tiles.join(', '));
+  await p.click('#evolveCard .path:has-text("Bunny")'); await p.waitForTimeout(300);
+  await p.click('#evolveCard >> text=Grow!'); await p.waitForTimeout(1500);
+  console.log('after grow:', (await p.textContent('#petSub')).trim().slice(0, 60));
+  await p.locator('#room').screenshot({ path: __dirname + '/out/pwa-bunny.png' });
+  const sw = await p.evaluate(async () => { const r = await navigator.serviceWorker.ready; return !!r.active; });
+  await p.reload(); await p.waitForTimeout(1200);
+  console.log('service worker active:', sw, '| controlling:', await p.evaluate(() => !!navigator.serviceWorker.controller));
+  await ctx.setOffline(true);
+  await p.reload(); await p.waitForTimeout(2500);
+  console.log('offline reload pet:', (await p.textContent('#petSub')).trim().slice(0, 40), '| 3D:', await p.evaluate(() => !!document.querySelector('#room canvas')));
+  await ctx.setOffline(false);
+  console.log('overflow:', await p.evaluate(() => document.documentElement.scrollWidth - innerWidth));
+  await p.screenshot({ path: __dirname + '/out/pwa-home.png' });
+  console.log('hosts contacted:', [...reqs].join(', '));
+  const bad = errs.filter((e) => !/ERR_INTERNET_DISCONNECTED|GPU stall/.test(e));
+  console.log(bad.join('\n') || 'no errors');
+  const choices = tiles.join(',');
+  if (bad.length || choices !== 'Duck,Bunny,Cat,Dog,Panda,Puff dragon,Cloud bun,Forest spirit,Star jelly' || !sw || [...reqs].some((h) => !/^localhost/.test(h))) process.exit(1);
+  await b.close();
+})().catch((e) => { console.log('FAILED ' + e.message.split('\n').slice(0, 3).join(' ')); process.exit(1); });
